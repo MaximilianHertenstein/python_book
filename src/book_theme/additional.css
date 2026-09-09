@@ -26,7 +26,6 @@ main figure {
 
 pre > .buttons button.py-play-btn {
     color: var(--py-accent);
-    transition: color .15s;
 
     &:hover {
         color: var(--sidebar-active);
@@ -36,10 +35,6 @@ pre > .buttons button.py-play-btn {
         opacity: .6;
         cursor: wait;
     }
-
-    @media (prefers-reduced-motion: reduce) {
-        transition: none;
-    }
 }
 
 /* Fokus nur bei Tastatur-Bedienung zeigen */
@@ -48,8 +43,7 @@ code.language-python.py-execute:focus:not(:focus-visible) {
 }
 
 .py-play-btn:focus-visible,
-.py-editor-run-button:focus-visible,
-.mpy-editor-run-button:focus-visible {
+.py-editor-run-button:focus-visible {
     outline: 2px solid var(--sidebar-active);
     outline-offset: 2px;
 }
@@ -78,12 +72,12 @@ code.language-python.py-execute:focus:not(:focus-visible) {
     }
 }
 
-:is(py-editor, mpy-editor) {
+py-editor {
     display: block;
     margin: 1rem 0 1.5rem;
     color-scheme: light; /* Innenleben bewusst hell */
 
-    :is(.py-editor-box, .mpy-editor-box) {
+    .py-editor-box {
         border: 1px solid var(--table-border-color);
         border-radius: 10px;
         padding: .75rem;
@@ -91,12 +85,11 @@ code.language-python.py-execute:focus:not(:focus-visible) {
 
         /* "Python Editor"-Badge aus PyScript-Core ausblenden */
         &::before {
-            content: "" !important;
             display: none !important;
         }
     }
 
-    :is(.py-editor-input, .mpy-editor-input, .py-editor-output, .mpy-editor-output) {
+    .py-editor-input, .py-editor-output {
         border: 1px solid var(--table-border-color);
         border-radius: var(--py-radius);
         padding: .5rem;
@@ -105,7 +98,7 @@ code.language-python.py-execute:focus:not(:focus-visible) {
     }
 
     /* Ausgabe erst bei Inhalt zeigen */
-    :is(.py-editor-output, .mpy-editor-output) {
+    .py-editor-output {
         display: none;
         margin-top: .75rem;
 
@@ -114,7 +107,7 @@ code.language-python.py-execute:focus:not(:focus-visible) {
         }
     }
 
-    :is(.py-editor-run-button, .mpy-editor-run-button) {
+    .py-editor-run-button {
         border: 1px solid var(--table-border-color);
         border-radius: 999px;
         background: var(--bg);
@@ -141,8 +134,7 @@ code.language-python.py-execute:focus:not(:focus-visible) {
 
 @media print {
     .py-play-btn,
-    .py-editor-run-button,
-    .mpy-editor-run-button {
+    .py-editor-run-button {
         display: none;
     }
 
