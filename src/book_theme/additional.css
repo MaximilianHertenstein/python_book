@@ -3,10 +3,14 @@
 :root {
     --py-accent: #2e8b40;
     --py-info: #008cba;
-    --py-error: #c0392b;
+    --py-error: #8d2418;
     --py-radius: 8px;
     --py-editor-bg: #f6f8fa;
     --py-editor-fg: #1f2328;
+}
+
+:is(html.coal, html.navy, html.ayu) {
+    --py-error: #ff938a;
 }
 
 main img {
@@ -46,6 +50,22 @@ code.language-python.py-execute:focus:not(:focus-visible) {
 .py-editor-run-button:focus-visible {
     outline: 2px solid var(--sidebar-active);
     outline-offset: 2px;
+}
+
+pre:focus-within > .buttons {
+    visibility: visible;
+    opacity: 1;
+}
+
+@media (pointer: coarse), (hover: none) {
+    pre > .buttons {
+        visibility: visible;
+        opacity: 1;
+    }
+
+    pre > .buttons button {
+        padding: 0.3rem 0.9rem;
+    }
 }
 
 .py-output {

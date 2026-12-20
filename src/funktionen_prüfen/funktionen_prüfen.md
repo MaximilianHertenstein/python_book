@@ -10,6 +10,9 @@ Funktionsaufruf zu dem angegebenen *Wert* ausgewertet wird, passiert
 nichts.
 
 ``` python, py-execute
+def yard_to_inch(length_in_yard: int) -> int:
+    return 36 * length_in_yard
+
 assert yard_to_inch(2) == 72
 ```
 

@@ -1,26 +1,23 @@
 // "Ausführen"-Button für ```python-Blöcke mit .py-execute.
 // Lädt Pyodide erst beim ersten Klick (lazy).
 (() => {
-  const BASE = 'https://cdn.jsdelivr.net/pyodide/v0.26.0/full/';
-  let pyodideP = null;
+  const BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+  // py-editor erbt die globale py-config nicht und bliebe sonst auf Pyodide 314.0.3.
+  for (const script of document.querySelectorAll('script[type="py-editor"]')) {
+    try {
+      const config = JSON.parse(script.getAttribute('config') || '{}');
+      config.interpreter = BASE + 'pyodide.mjs';
+      script.setAttribute('config', JSON.stringify(config));
+    } catch {}
+  }
+  let pyodide;
+  let queue = Promise.resolve();
 
   const el = (tag, props) => Object.assign(document.createElement(tag), props);
 
-  const loadPyodide = async () => {
-    // ponytail: kein Doppelklick-Guard — zwei <script>-Tags laden dieselbe URL, harmlos.
-    if (!window.loadPyodide)
-      await new Promise((res, rej) => Object.assign(document.head.appendChild(document.createElement('script')), {
-        src: `${BASE}pyodide.js`,
-        onload: res,
-        onerror: () => rej(new Error('Pyodide konnte nicht geladen werden.')),
-      }));
-    return (pyodideP ??= window.loadPyodide({ indexURL: BASE }).catch((e) => {
-      pyodideP = null;
-      throw e;
-    }));
-  };
-
   const rehighlight = (block) => {
+    const code = codeOf(block);
+    if (code !== block.textContent) block.textContent = code;
     delete block.dataset.highlighted;
     (window.hljs?.highlightElement ?? window.hljs?.highlightBlock)?.(block);
   };
@@ -59,14 +56,15 @@ builtins.input = _input
     }
   };
 
-  async function run(block, btn, out) {
-    if (btn.disabled) return;
-    btn.disabled = true;
-    out.hidden = false;
-    out.classList.remove('py-output-error');
+  async function execute(code, out) {
     out.textContent = 'Lädt Python-Umgebung …';
     try {
-      const pyodide = await loadPyodide();
+      if (!pyodide) {
+        const { loadPyodide } = await import(BASE + 'pyodide.mjs').catch(cause => {
+          throw new Error('Pyodide konnte nicht geladen werden.', { cause });
+        });
+        pyodide = await loadPyodide({ indexURL: BASE });
+      }
       const lines = [];
       const io = { batched: lines.push.bind(lines) };
       pyodide.setStdout(io);
@@ -74,20 +72,34 @@ builtins.input = _input
       await patchInput(pyodide);
 
       out.textContent = 'Berechne …';
-      const result = await pyodide.runPythonAsync(codeOf(block));
+      const result = await pyodide.runPythonAsync(code);
       if (result != null) lines.push(toDisplay(pyodide, result));
       out.textContent = lines.join('\n');
     } catch (e) {
       out.classList.add('py-output-error');
       out.textContent = cleanError(e);
-    } finally {
-      btn.disabled = false;
     }
   }
 
-  function enhance(block) {
+  function run(block, btn, out) {
+    if (btn.disabled) return;
+    const code = codeOf(block);
+    btn.disabled = true;
+    out.hidden = false;
+    out.classList.remove('py-output-error');
+    out.textContent = 'Wartet auf Ausführung …';
+    queue = queue
+      .then(() => execute(code, out))
+      .finally(() => { btn.disabled = false; });
+  }
+
+  function enhance(block, index) {
     const pre = block.parentElement;
-    block.contentEditable = 'true';
+    block.setAttribute('contenteditable', 'plaintext-only');
+    if (block.contentEditable !== 'plaintext-only') block.contentEditable = 'true';
+    block.setAttribute('role', 'textbox');
+    block.setAttribute('aria-multiline', 'true');
+    block.setAttribute('aria-label', `Python-Code ${index + 1}`);
     block.spellcheck = false;
     block.setAttribute('autocorrect', 'off');
     block.setAttribute('autocapitalize', 'off');
@@ -103,12 +115,13 @@ builtins.input = _input
       type: 'button',
       className: 'py-play-btn',
       title: 'Ausführen (Strg+Enter)',
-      'aria-label': 'Ausführen',
       innerHTML: document.getElementById('fa-play')?.innerHTML ?? '▶',
     });
+    btn.setAttribute('aria-label', `Python-Code ${index + 1} ausführen`);
     bar.prepend(btn);
 
     const out = el('div', { className: 'py-output', hidden: true });
+    out.setAttribute('role', 'status');
     pre.after(out);
 
     btn.addEventListener('click', () => run(block, btn, out));
