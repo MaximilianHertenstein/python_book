@@ -6,7 +6,7 @@
 //   ```html,jinja,name.html  wie oben, liegt für Python und include als templates/name.html bereit
 //   ```html,jinja-execute    Template, das ohne Werte gerendert wird
 //   ```python,jinja-render   Werte, mit denen das Template darüber gerendert wird
-//   ```python,fastapi        vollständiges Programm mit einer FastAPI-App namens app, ohne Button
+//   ```python,fastapi        vollständiges Programm mit einer FastAPI-App namens app; ▶ übernimmt Änderungen
 //   ```http,fastapi-request  Anfrage, die an die App darüber geschickt wird
 (() => {
   const BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
@@ -114,17 +114,21 @@ def render(template, code):
         line = getattr(e, "lineno", None) or (lines[-1] if lines else "?")
         return f"{type(e).__name__} in Zeile {line} des Templates: {getattr(e, 'message', None) or e}"
 
+def load_app(program):
+    # Starlette prüft nur beim Import, ob python-multipart da ist. Kam es später dazu, neu importieren.
+    if "starlette" in sys.modules and "python_multipart" not in sys.modules and find_spec("python_multipart"):
+        for name in [name for name in sys.modules if name.split(".")[0] in ("fastapi", "starlette")]:
+            del sys.modules[name]
+    namespace = {"__name__": "main"}
+    eval_code(program, namespace)
+    return namespace.get("app")
+
 # Führt das Programm neu aus und schickt die Anfrage direkt an die App, ohne Server.
 async def request(program, text):
     import anyio.to_thread, httpx
     async def without_thread(function, *args, **kwargs):
         return function(*args)
     anyio.to_thread.run_sync = without_thread  # Pyodide hat keine Threads, def-Endpunkte brauchen sonst welche
-
-    # Starlette prüft nur beim Import, ob python-multipart da ist. Kam es später dazu, neu importieren.
-    if "starlette" in sys.modules and "python_multipart" not in sys.modules and find_spec("python_multipart"):
-        for name in [name for name in sys.modules if name.split(".")[0] in ("fastapi", "starlette")]:
-            del sys.modules[name]
 
     head, _, body = text.strip().partition("\\n\\n")
     first, *header_lines = head.split("\\n")
@@ -133,11 +137,7 @@ async def request(program, text):
         headers = [(name.strip(), value.strip()) for name, value in (line.split(":", 1) for line in header_lines)]
     except ValueError:
         return "Die Anfrage beginnt mit Methode und Adresse, z. B. GET http://localhost:8000/. Darunter steht pro Zeile ein Header, z. B. Accept: text/html."
-    namespace = {"__name__": "main"}
-    eval_code(program, namespace)
-    if "app" not in namespace:
-        return "Im Python-Block darüber fehlt die Variable app."
-    transport = httpx.ASGITransport(app=namespace["app"])
+    transport = httpx.ASGITransport(app=load_app(program))
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
         response = await client.request(method, url, headers=headers, content=body)
     content_type = response.headers.get("content-type", "")
@@ -156,6 +156,11 @@ async def run(job):
     try:
         if job.kind == "template":
             return render(job.template, job.code)
+        if job.kind == "app":
+            if load_app(job.code) is None:
+                return "Die Variable app fehlt."
+            print("App gestartet")
+            return
         if job.kind == "request":
             return await request(job.app, job.code)
         await run_python(job.code)
@@ -166,12 +171,13 @@ async def run(job):
     };
 
     // Lädt die Pakete, die ein Block braucht.
-    const loadPackages = async ({ kind, code, app = '' }) => {
+    const loadPackages = async ({ kind, code, app }) => {
+      const program = app ?? code;
       const quiet = { messageCallback() {} };
-      await pyodide.loadPackagesFromImports(kind === 'request' ? app : code, quiet);
+      await pyodide.loadPackagesFromImports(program, quiet);
       if (kind === 'template') await pyodide.loadPackage('jinja2', quiet);
       if (kind === 'request') await pyodide.loadPackage('httpx', quiet);
-      if (/\b(Form|File|UploadFile)\b/.test(app)) {
+      if (['app', 'request'].includes(kind) && /\b(Form|File|UploadFile)\b/.test(program)) {
         await pyodide.loadPackage('micropip', quiet);
         await pyodide.pyimport('micropip').install('python-multipart==0.0.37'); // fehlt in Pyodide
       }
@@ -202,7 +208,7 @@ async def run(job):
     return new Worker(url, { type: 'module' });
   };
 
-  // onStart bekommt die Funktion, die diesen Lauf abbricht.
+  // onStart bekommt die Funktion, die diesen Lauf abbricht. Das Ergebnis ist true, wenn der Lauf ohne Fehler endet.
   const execute = (job, out, onStart) => new Promise((resolve) => {
     const status = el('span', { textContent: 'Lädt Python-Umgebung …' });
     out.replaceChildren(status);
@@ -214,7 +220,7 @@ async def run(job):
         out.classList.add('py-output-error');
         out.append(gap, el('span', { className: 'py-error', textContent: error }));
       }
-      resolve();
+      resolve(!error);
     };
     const abort = (error) => {
       worker.terminate();
@@ -264,7 +270,7 @@ async def run(job):
   }
 
   // getJob liefert beim Start den Auftrag für run(job) aus den aktuellen Inhalten der Blöcke.
-  function addRunner(block, index, getJob) {
+  function addRunner(block, index, getJob, onSuccess) {
     const pre = block.parentElement;
     let bar = pre.querySelector('.buttons');
     if (!bar) {
@@ -296,13 +302,15 @@ async def run(job):
 
     function run() {
       if (btn.onclick !== run || btn.disabled) return; // läuft oder wartet schon
-      const job = { ...getJob(), files: templateFiles() };
+      const job = getJob();
+      const files = templateFiles();
       btn.disabled = true;
       out.hidden = false;
       out.classList.remove('py-output-error');
       out.textContent = 'Wartet auf Ausführung …';
       queue = queue
-        .then(() => execute(job, out, showStop))
+        .then(() => execute({ ...job, files }, out, showStop))
+        .then((ok) => { if (ok) onSuccess?.(job); })
         .finally(() => { btn.disabled = false; showPlay(); });
     }
     showPlay();
@@ -321,6 +329,21 @@ async def run(job):
     return files;
   };
 
+  // Anfragen gehen an den zuletzt mit ▶ übernommenen Stand, am Anfang an den Code aus dem Buch.
+  const appliedPrograms = new WeakMap();
+  function addApp(block, index) {
+    const markChanges = () => {
+      block.parentElement.classList.toggle('py-changed', codeOf(block) !== appliedPrograms.get(block));
+    };
+    const apply = ({ code }) => {
+      appliedPrograms.set(block, code);
+      markChanges();
+    };
+    apply({ code: codeOf(block) });
+    block.addEventListener('input', markChanges);
+    addRunner(block, index, () => ({ kind: 'app', code: codeOf(block) }), apply);
+  }
+
   const start = () => {
     let above;
     const blocks = document.querySelectorAll('code:is(.py-execute, .jinja, .jinja-execute, .jinja-render, .fastapi, .fastapi-request)');
@@ -329,12 +352,14 @@ async def run(job):
       const source = above;
       if (block.matches('.jinja, .fastapi')) {
         above = block;
+        if (block.matches('.fastapi')) addApp(block, index);
       } else if (block.matches('.jinja-execute')) {
         addRunner(block, index, () => ({ kind: 'template', code: '', template: codeOf(block) }));
       } else if (block.matches('.jinja-render')) {
         addRunner(block, index, () => ({ kind: 'template', code: codeOf(block), template: codeOf(source) }));
       } else if (block.matches('.fastapi-request')) {
-        addRunner(block, index, () => ({ kind: 'request', code: codeOf(block), app: codeOf(source) }));
+        // Getter: gelesen wird erst beim Ausführen, damit ein noch laufendes Übernehmen berücksichtigt wird.
+        addRunner(block, index, () => ({ kind: 'request', code: codeOf(block), get app() { return appliedPrograms.get(source); } }));
       } else {
         addRunner(block, index, () => ({ kind: 'python', code: codeOf(block) }));
       }

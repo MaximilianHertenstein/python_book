@@ -29,6 +29,10 @@ main:has(code:is(.jinja, .jinja-execute, .fastapi)) {
         --block-label: "Python";
     }
 
+    & pre.py-changed:has(> code.fastapi) {
+        --block-label: "Python: geändert, mit ▶ übernehmen";
+    }
+
     & pre:has(> code.fastapi-request) {
         --block-color: var(--request-color);
         --block-label: "HTTP-Anfrage";
@@ -76,6 +80,7 @@ code[contenteditable]:focus:not(:focus-visible) {
 }
 
 pre:focus-within > .buttons,
+pre.py-changed > .buttons,
 pre:has(.py-stop-btn) > .buttons {
     visibility: visible;
     opacity: 1;
