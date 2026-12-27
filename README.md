@@ -79,6 +79,9 @@ src/
 └── book_theme/
     ├── additional.css      # Image and PyScript editor styling
     ├── keyboard-guard.js   # Keeps mdBook shortcuts from firing inside editors
+    ├── code-editor.css     # Styling for code-editor.js
+    ├── code-editor.js      # Editable code blocks with play button
+    ├── mathjax.js          # Loads MathJax on pages with formulas
     ├── runner.css          # Button and output styling for runner.js
     └── runner.js           # py-execute runner; loads PyScript where needed
 ```
@@ -89,7 +92,7 @@ The custom theme in `src/book_theme/additional.css` includes:
 - PyScript editor styling for readability
 - Image styling
 
-`runner.js` and `runner.css` are identical in `python_book`, `jinja_book` and `fastapi_book`.
+`runner.js` and `runner.css` are identical in `python_book`, `jinja_book` and `fastapi_book`; `code-editor.js` and `code-editor.css` also in `http_book`.
 Copy every change to all three.
 
 ## Quizzes

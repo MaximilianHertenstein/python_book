@@ -1,18 +1,22 @@
 // Interaktive Codeblöcke. Diese Datei und runner.css sind in python_book, jinja_book und
-// fastapi_book identisch: Änderungen immer in alle drei Bücher kopieren.
-// Alle Blöcke sind editierbar. Pyodide und Pakete laden erst beim ersten Klick, PyScript nur auf Seiten, die es nutzen.
+// fastapi_book identisch: Änderungen immer in alle drei Bücher kopieren. Editieren und ▶-Button: code-editor.js.
+// Alle Blöcke sind editierbar. Pyodide und Pakete laden erst, wenn jemand Code ändert oder startet oder ein Mini-Browser sichtbar wird.
+// PyScript lädt nur auf Seiten, die es nutzen.
 //   ```python,py-execute     Python-Code, alle Blöcke einer Seite teilen sich die Variablen
 //   ```html,jinja            Template ohne Button
 //   ```html,jinja,name.html  wie oben, liegt für Python und include als templates/name.html bereit
 //   ```html,jinja-execute    Template, das ohne Werte gerendert wird
 //   ```python,jinja-render   Werte, mit denen das Template darüber gerendert wird
 //   ```python,fastapi        vollständiges Programm mit einer FastAPI-App namens app; ▶ übernimmt Änderungen
-//   ```http,fastapi-request  Anfrage, die an die App darüber geschickt wird
+// Nur in fastapi_book, mit mini-browser.js:
+//   ```http,http-request     Anfrage, die an die App darüber geschickt wird
+//   <div class="http-browser" data-url="http://localhost:8000/"></div>  Mini-Browser für die App darüber
+//   ```html,http-page        HTML-Seite, die der nächste Mini-Browser am Anfang anzeigt
 (() => {
   const BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
   const PYSCRIPT = 'https://pyscript.net/releases/2026.7.3/';
 
-  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const { el, codeOf, makeEditable, addPlayButton } = window.codeEditor;
 
   const pyscripts = document.querySelectorAll('script[type="py"], script[type="py-editor"]');
   // Ohne eigene config bliebe PyScript auf seiner mitgelieferten Pyodide-Version.
@@ -33,13 +37,6 @@
   let worker;
   let queue = Promise.resolve();
 
-  const rehighlight = (block) => {
-    const code = codeOf(block);
-    if (code !== block.textContent) block.textContent = code;
-    delete block.dataset.highlighted;
-    (window.hljs?.highlightElement ?? window.hljs?.highlightBlock)?.(block);
-  };
-
   // Nur Nutzer-Code ab File "<exec>" zeigen, internen Pyodide-Trace abschneiden.
   const cleanError = (err) => {
     const msg = String(err);
@@ -47,17 +44,15 @@
     return (i < 0 ? msg : msg.slice(i)).trim();
   };
 
-  // Editierter Code robust lesen: innerText bildet <br>/<div> aus
-  // contentEditable-Umbrüchen auf \n ab, textContent würde Zeilen verkleben.
-  const codeOf = (block) => block.innerText ?? block.textContent;
-
   // Läuft per toString() als Blob im Web Worker und darf deshalb nichts von außen verwenden.
   // Im Worker friert eine Endlosschleife die Seite nicht ein und lässt sich beenden.
   const workerMain = (BASE) => {
     // shortcut: Ausgabe endet nach 20.000 Zeichen, sonst flutet print() in Endlosschleifen die Seite.
     const MAX_OUTPUT = 20_000;
+    // Fehlt in Pyodide, FastAPI braucht es für Formulare.
+    const PYTHON_MULTIPART = 'https://files.pythonhosted.org/packages/ba/0c/7cac656d268ae5b1c7626759d5481e1235656c6dfd21db32d0c8cdd9f066/python_multipart-0.0.37-py3-none-any.whl';
     const decoder = new TextDecoder();
-    let pyodide, run, answer, written;
+    let pyodide, loading, answer, written;
 
     const write = (bytes) => {
       if (written < MAX_OUTPUT) {
@@ -79,7 +74,7 @@
       pyodide.setStdout({ write });
       pyodide.setStderr({ write });
       // Eigene globals, damit Nutzer-Code diese Namen nicht überschreiben kann.
-      const globals = pyodide.toPy({ ask, showHtml: (html) => postMessage({ html }) });
+      const globals = pyodide.toPy({ ask, respond: (status, reason, contentType, location, text) => postMessage({ response: { status, reason, contentType, location, text } }) });
       pyodide.runPython(`
 import builtins, sys, traceback, __main__
 from importlib.util import find_spec
@@ -123,32 +118,42 @@ def load_app(program):
     eval_code(program, namespace)
     return namespace.get("app")
 
-# Führt das Programm neu aus und schickt die Anfrage direkt an die App, ohne Server.
+# Laufende Apps nach Programmcode, damit Variablen wie auf einem echten Server bis zum nächsten ▶ erhalten bleiben.
+apps = {}
+
+# Schickt die Anfrage direkt an die App, ohne Server.
 async def request(program, text):
     import anyio.to_thread, httpx
     async def without_thread(function, *args, **kwargs):
         return function(*args)
     anyio.to_thread.run_sync = without_thread  # Pyodide hat keine Threads, def-Endpunkte brauchen sonst welche
 
-    head, _, body = text.strip().partition("\\n\\n")
+    if program not in apps:
+        apps[program] = load_app(program)
+    app = apps[program]
+    crash = None
+
+    # Wie auf einem echten Server: Der Client bekommt 500, die Fehlermeldung steht im Terminal.
+    async def keep_crash(scope, receive, send):
+        nonlocal crash
+        try:
+            await app(scope, receive, send)
+        except Exception as e:
+            crash = e
+
+    head, _, body = text.partition("\\n\\n")
     first, *header_lines = head.split("\\n")
-    try:
-        method, url = first.split()[:2]
-        headers = [(name.strip(), value.strip()) for name, value in (line.split(":", 1) for line in header_lines)]
-    except ValueError:
-        return "Die Anfrage beginnt mit Methode und Adresse, z. B. GET http://localhost:8000/. Darunter steht pro Zeile ein Header, z. B. Accept: text/html."
-    transport = httpx.ASGITransport(app=load_app(program))
+    method, url = first.split()[:2]
+    headers = [(name.strip(), value.strip()) for name, value in (line.split(":", 1) for line in header_lines)]
+    transport = httpx.ASGITransport(app=keep_crash)
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
         response = await client.request(method, url, headers=headers, content=body)
-    content_type = response.headers.get("content-type", "")
-    print(response.status_code, response.reason_phrase)
-    print(f"content-type: {content_type}\\n")
-    print(response.text)
-    if content_type.startswith("text/html"):
-        sys.stdout.flush()
-        showHtml(response.text)
+    get = response.headers.get
+    respond(response.status_code, response.reason_phrase, get("content-type"), get("location"), response.text)
+    if crash:
+        raise crash
 
-# Gibt eine Meldung zurück, wenn Template oder Anfrage fehlerhaft sind. Fehler im Python-Code werden geworfen.
+# Gibt eine Meldung zurück, wenn das Template fehlerhaft ist oder app fehlt. Fehler im Python-Code werden geworfen.
 async def run(job):
     for name, source in job.files.to_py().items():
         Path("templates").mkdir(exist_ok=True)
@@ -157,12 +162,14 @@ async def run(job):
         if job.kind == "template":
             return render(job.template, job.code)
         if job.kind == "app":
-            if load_app(job.code) is None:
+            app = load_app(job.code)
+            if app is None:
                 return "Die Variable app fehlt."
+            apps[job.code] = app
             print("App gestartet")
             return
         if job.kind == "request":
-            return await request(job.app, job.code)
+            return await request(job.code, job.text)
         await run_python(job.code)
     finally:
         sys.stdout.flush()
@@ -170,24 +177,28 @@ async def run(job):
       return globals.get('run');
     };
 
-    // Lädt die Pakete, die ein Block braucht.
-    const loadPackages = async ({ kind, code, app }) => {
-      const program = app ?? code;
+    // Lädt Pyodide und die Pakete, die ein Block braucht.
+    const prepare = async ({ kind, code: program }) => {
+      const run = await (loading ??= load());
       const quiet = { messageCallback() {} };
       await pyodide.loadPackagesFromImports(program, quiet);
       if (kind === 'template') await pyodide.loadPackage('jinja2', quiet);
       if (kind === 'request') await pyodide.loadPackage('httpx', quiet);
       if (['app', 'request'].includes(kind) && /\b(Form|File|UploadFile)\b/.test(program)) {
-        await pyodide.loadPackage('micropip', quiet);
-        await pyodide.pyimport('micropip').install('python-multipart==0.0.37'); // fehlt in Pyodide
+        await pyodide.loadPackage(PYTHON_MULTIPART, quiet);
       }
+      return run;
     };
 
     onmessage = async ({ data }) => {
       if ('answer' in data) return answer(data.answer);
+      if (data.warmUp) {
+        // Fehler meldet erst der Block, der wirklich gestartet wird.
+        return prepare(data).then(() => { if (data.kind === 'request') pyodide.runPython('import fastapi, httpx'); }).catch(() => {});
+      }
+      let run;
       try {
-        run ??= await load();
-        await loadPackages(data);
+        run = await prepare(data);
       } catch (e) {
         return postMessage({ fatal: String(e) });
       }
@@ -208,8 +219,15 @@ async def run(job):
     return new Worker(url, { type: 'module' });
   };
 
-  // onStart bekommt die Funktion, die diesen Lauf abbricht. Das Ergebnis ist true, wenn der Lauf ohne Fehler endet.
+  // Lädt schon vor dem ersten Start, was der Block braucht.
+  const warmUp = (job) => {
+    worker ??= startWorker();
+    worker.postMessage({ ...job, warmUp: true });
+  };
+
+  // onStart bekommt die Funktion, die diesen Lauf abbricht. response ist die Antwort der App auf eine Anfrage.
   const execute = (job, out, onStart) => new Promise((resolve) => {
+    let response;
     const status = el('span', { textContent: 'Lädt Python-Umgebung …' });
     out.replaceChildren(status);
 
@@ -220,7 +238,7 @@ async def run(job):
         out.classList.add('py-output-error');
         out.append(gap, el('span', { className: 'py-error', textContent: error }));
       }
-      resolve(!error);
+      resolve({ ok: !error, response });
     };
     const abort = (error) => {
       worker.terminate();
@@ -237,12 +255,8 @@ async def run(job):
       } else if ('text' in data) {
         status.remove();
         out.append(data.text);
-      } else if ('html' in data) {
-        // sandbox: Skripte und Formulare aus der Antwort laufen nicht im Buch.
-        const preview = el('iframe', { className: 'py-preview', title: 'Anzeige im Browser' });
-        preview.setAttribute('sandbox', '');
-        preview.srcdoc = data.html;
-        out.append(preview);
+      } else if ('response' in data) {
+        response = data.response;
       } else if ('ask' in data) {
         // shortcut: blockierender prompt()-Dialog statt Inline-Terminal; bei Bedarf py-editor nutzen.
         worker.postMessage({ answer: prompt(data.ask || 'Eingabe für input:') ?? '' });
@@ -257,35 +271,24 @@ async def run(job):
     worker.postMessage(job);
   });
 
-  function makeEditable(block, index) {
-    block.setAttribute('contenteditable', 'plaintext-only');
-    if (block.contentEditable !== 'plaintext-only') block.contentEditable = 'true';
-    block.setAttribute('role', 'textbox');
-    block.setAttribute('aria-multiline', 'true');
-    block.setAttribute('aria-label', `Code ${index + 1}`);
-    block.spellcheck = false;
-    block.setAttribute('autocorrect', 'off');
-    block.setAttribute('autocapitalize', 'off');
-    block.addEventListener('blur', () => rehighlight(block));
-  }
+  const enqueue = (job, out, onStart) => {
+    const files = templateFiles();
+    out.hidden = false;
+    out.classList.remove('py-output-error');
+    out.textContent = 'Wartet auf Ausführung …';
+    queue = queue.then(() => execute({ ...job, files }, out, onStart));
+    return queue;
+  };
+
+  const createOutput = () => {
+    const out = el('div', { className: 'py-output', hidden: true });
+    out.setAttribute('role', 'status');
+    return out;
+  };
 
   // getJob liefert beim Start den Auftrag für run(job) aus den aktuellen Inhalten der Blöcke.
   function addRunner(block, index, getJob, onSuccess) {
-    const pre = block.parentElement;
-    let bar = pre.querySelector('.buttons');
-    if (!bar) {
-      bar = el('div', { className: 'buttons' });
-      pre.prepend(bar);
-    }
-
-    const btn = el('button', { type: 'button', className: 'py-play-btn' });
-    const showPlay = () => {
-      btn.classList.remove('py-stop-btn');
-      btn.innerHTML = document.getElementById('fa-play')?.innerHTML ?? '▶';
-      btn.title = 'Ausführen (Strg+Enter)';
-      btn.setAttribute('aria-label', `Code ${index + 1} ausführen`);
-      btn.onclick = run;
-    };
+    const { button: btn, showPlay } = addPlayButton(block, 'Ausführen', `Code ${index + 1} ausführen`, run);
     const showStop = (stop) => {
       btn.classList.add('py-stop-btn');
       btn.textContent = '■';
@@ -294,30 +297,21 @@ async def run(job):
       btn.onclick = stop;
       btn.disabled = false;
     };
-    bar.prepend(btn);
 
-    const out = el('div', { className: 'py-output', hidden: true });
-    out.setAttribute('role', 'status');
-    pre.after(out);
+    const out = createOutput();
+    block.parentElement.after(out);
+    block.addEventListener('input', () => warmUp({ ...getJob() }), { once: true });
 
     function run() {
       if (btn.onclick !== run || btn.disabled) return; // läuft oder wartet schon
       const job = getJob();
-      const files = templateFiles();
       btn.disabled = true;
-      out.hidden = false;
-      out.classList.remove('py-output-error');
-      out.textContent = 'Wartet auf Ausführung …';
-      queue = queue
-        .then(() => execute({ ...job, files }, out, showStop))
-        .then((ok) => { if (ok) onSuccess?.(job); })
-        .finally(() => { btn.disabled = false; showPlay(); });
+      enqueue(job, out, showStop).then(({ ok }) => {
+        if (ok) onSuccess?.(job);
+        btn.disabled = false;
+        showPlay();
+      });
     }
-    showPlay();
-
-    block.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
-    });
   }
 
   const templateFiles = () => {
@@ -333,7 +327,7 @@ async def run(job):
   const appliedPrograms = new WeakMap();
   function addApp(block, index) {
     const markChanges = () => {
-      block.parentElement.classList.toggle('py-changed', codeOf(block) !== appliedPrograms.get(block));
+      block.parentElement.classList.toggle('code-changed', codeOf(block) !== appliedPrograms.get(block));
     };
     const apply = ({ code }) => {
       appliedPrograms.set(block, code);
@@ -344,12 +338,47 @@ async def run(job):
     addRunner(block, index, () => ({ kind: 'app', code: codeOf(block) }), apply);
   }
 
+  // Fehlermeldungen und print-Ausgaben der App stehen unter dem Browser, so wie sonst im Terminal.
+  const createAppBrowser = (app, startUrl) => {
+    const out = createOutput();
+    const answer = async ({ url, text }, onStart) => {
+      if (url.origin !== 'http://localhost:8000') throw new Error('In diesem Kapitel gibt es nur die App unter http://localhost:8000/.');
+      // Getter: gelesen wird erst beim Ausführen, damit ein noch laufendes Übernehmen berücksichtigt wird.
+      const { response } = await enqueue({ kind: 'request', text, get code() { return appliedPrograms.get(app); } }, out, onStart);
+      out.hidden = !out.textContent;
+      return response;
+    };
+    return { out, browser: window.miniBrowser.createBrowser(answer, startUrl) };
+  };
+
   const start = () => {
-    let above;
-    const blocks = document.querySelectorAll('code:is(.py-execute, .jinja, .jinja-execute, .jinja-render, .fastapi, .fastapi-request)');
+    let above, page;
+    const blocks = document.querySelectorAll('code:is(.py-execute, .jinja, .jinja-execute, .jinja-render, .fastapi, .http-page, .http-request), .http-browser');
     blocks.forEach((block, index) => {
-      makeEditable(block, index);
       const source = above;
+      if (block.matches('.http-page')) {
+        page = block;
+        return;
+      }
+      if (block.matches('.http-browser')) {
+        const { browser, out } = createAppBrowser(source, block.dataset.url);
+        block.append(browser.node, out);
+        new IntersectionObserver((entries, observer) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          observer.disconnect();
+          warmUp({ kind: 'request', code: appliedPrograms.get(source) });
+        }).observe(block);
+        if (page) window.miniBrowser.addPage(page, browser, block.dataset.url);
+        page = undefined;
+        return;
+      }
+      if (block.matches('.http-request')) {
+        const { browser, out } = createAppBrowser(source);
+        window.miniBrowser.addRequest(block, browser);
+        browser.node.after(out);
+        return;
+      }
+      makeEditable(block, `Code ${index + 1}`);
       if (block.matches('.jinja, .fastapi')) {
         above = block;
         if (block.matches('.fastapi')) addApp(block, index);
@@ -357,9 +386,6 @@ async def run(job):
         addRunner(block, index, () => ({ kind: 'template', code: '', template: codeOf(block) }));
       } else if (block.matches('.jinja-render')) {
         addRunner(block, index, () => ({ kind: 'template', code: codeOf(block), template: codeOf(source) }));
-      } else if (block.matches('.fastapi-request')) {
-        // Getter: gelesen wird erst beim Ausführen, damit ein noch laufendes Übernehmen berücksichtigt wird.
-        addRunner(block, index, () => ({ kind: 'request', code: codeOf(block), get app() { return appliedPrograms.get(source); } }));
       } else {
         addRunner(block, index, () => ({ kind: 'python', code: codeOf(block) }));
       }

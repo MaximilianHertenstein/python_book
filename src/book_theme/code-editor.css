@@ -1,0 +1,74 @@
+/* Gehört zu code-editor.js, identisch in python_book, jinja_book, fastapi_book und http_book. */
+
+:root {
+    --play-color: #2e8b40;
+    --template-color: #a84300;
+    --python-color: #6f42c1;
+    --request-color: #00696f;
+}
+
+:is(html.coal, html.navy, html.ayu) {
+    --template-color: #ffa94d;
+    --python-color: #c4a7ff;
+    --request-color: #5fd3da;
+}
+
+/* Balken und Beschriftung erscheinen nur, wenn --block-color und --block-label gesetzt sind. */
+pre:has(> code[contenteditable]) {
+    border-left: 4px solid var(--block-color);
+
+    &::before {
+        content: var(--block-label);
+        display: block;
+        padding: .3rem .75rem;
+        color: var(--block-color);
+        background: var(--quote-bg);
+        font: 600 1.3rem/1.4 sans-serif;
+    }
+}
+
+pre > .buttons button.code-play-btn {
+    color: var(--play-color);
+
+    &:hover {
+        color: var(--sidebar-active);
+    }
+
+    &:disabled {
+        opacity: .6;
+        cursor: wait;
+    }
+}
+
+/* Fokus nur bei Tastatur-Bedienung zeigen */
+code[contenteditable]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.code-play-btn:focus-visible {
+    outline: 2px solid var(--sidebar-active);
+    outline-offset: 2px;
+}
+
+pre:focus-within > .buttons,
+pre.code-changed > .buttons {
+    visibility: visible;
+    opacity: 1;
+}
+
+@media (pointer: coarse), (hover: none) {
+    pre > .buttons {
+        visibility: visible;
+        opacity: 1;
+    }
+
+    pre > .buttons button {
+        padding: 0.3rem 0.9rem;
+    }
+}
+
+@media print {
+    .code-play-btn {
+        display: none;
+    }
+}

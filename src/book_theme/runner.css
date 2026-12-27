@@ -1,20 +1,13 @@
 /* Gehört zu runner.js, identisch in python_book, jinja_book und fastapi_book. */
 
 :root {
-    --py-accent: #2e8b40;
     --py-info: #008cba;
     --py-error: #8d2418;
     --py-radius: 8px;
-    --template-color: #a84300;
-    --python-color: #6f42c1;
-    --request-color: #00696f;
 }
 
 :is(html.coal, html.navy, html.ayu) {
     --py-error: #ff938a;
-    --template-color: #ffa94d;
-    --python-color: #c4a7ff;
-    --request-color: #5fd3da;
 }
 
 /* Beschriftung nur auf Seiten, auf denen verschiedene Blockarten vorkommen. */
@@ -29,39 +22,8 @@ main:has(code:is(.jinja, .jinja-execute, .fastapi)) {
         --block-label: "Python";
     }
 
-    & pre.py-changed:has(> code.fastapi) {
+    & pre.code-changed:has(> code.fastapi) {
         --block-label: "Python: geändert, mit ▶ übernehmen";
-    }
-
-    & pre:has(> code.fastapi-request) {
-        --block-color: var(--request-color);
-        --block-label: "HTTP-Anfrage";
-    }
-
-    & pre:has(> code[contenteditable]) {
-        border-left: 4px solid var(--block-color);
-
-        &::before {
-            content: var(--block-label);
-            display: block;
-            padding: .3rem .75rem;
-            color: var(--block-color);
-            background: var(--quote-bg);
-            font: 600 1.3rem/1.4 sans-serif;
-        }
-    }
-}
-
-pre > .buttons button.py-play-btn {
-    color: var(--py-accent);
-
-    &:hover {
-        color: var(--sidebar-active);
-    }
-
-    &:disabled {
-        opacity: .6;
-        cursor: wait;
     }
 }
 
@@ -69,32 +31,9 @@ pre > .buttons button.py-stop-btn {
     color: var(--py-error);
 }
 
-/* Fokus nur bei Tastatur-Bedienung zeigen */
-code[contenteditable]:focus:not(:focus-visible) {
-    outline: none;
-}
-
-.py-play-btn:focus-visible {
-    outline: 2px solid var(--sidebar-active);
-    outline-offset: 2px;
-}
-
-pre:focus-within > .buttons,
-pre.py-changed > .buttons,
 pre:has(.py-stop-btn) > .buttons {
     visibility: visible;
     opacity: 1;
-}
-
-@media (pointer: coarse), (hover: none) {
-    pre > .buttons {
-        visibility: visible;
-        opacity: 1;
-    }
-
-    pre > .buttons button {
-        padding: 0.3rem 0.9rem;
-    }
 }
 
 .py-output {
@@ -124,22 +63,7 @@ pre:has(.py-stop-btn) > .buttons {
     }
 }
 
-.py-preview {
-    display: block;
-    width: 100%;
-    height: 9rem;
-    box-sizing: border-box;
-    margin-top: .75rem;
-    border: 1px solid var(--table-border-color);
-    background: #fff;
-    color-scheme: light;
-}
-
 @media print {
-    .py-play-btn {
-        display: none;
-    }
-
     .py-output {
         max-height: none;
     }

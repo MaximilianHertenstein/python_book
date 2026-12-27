@@ -50,10 +50,12 @@ py-editor {
         color: var(--py-editor-fg);
     }
 
-    /* Ausgabe erst bei Inhalt zeigen */
+    /* Ausgabe erst bei Inhalt zeigen. Die Höhe ist begrenzt, damit Endlosschleifen den Text darunter nicht wegschieben. */
     .py-editor-output {
         display: none;
         margin-top: .75rem;
+        max-height: 24rem;
+        overflow: auto;
 
         &:not(:empty) {
             display: block;
