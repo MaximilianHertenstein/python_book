@@ -4,7 +4,7 @@ language = "de"
 
 [output.html]
 theme = "src/book_theme"
-additional-css = [ "src/book_theme/additional.css" ]
+additional-css = [ "src/book_theme/runner.css", "src/book_theme/additional.css" ]
 additional-js = [ "src/book_theme/keyboard-guard.js", "src/book_theme/runner.js" ]
 mathjax-support = true
 

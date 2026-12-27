@@ -77,8 +77,9 @@ src/
 ├── <topic>/          # One folder per topic, with its text, exercises and images
 ├── quizzes/          # Quiz files (TOML)
 └── book_theme/
-    ├── additional.css      # Editor, button and output styling
+    ├── additional.css      # Image and PyScript editor styling
     ├── keyboard-guard.js   # Keeps mdBook shortcuts from firing inside editors
+    ├── runner.css          # Button and output styling for runner.js
     └── runner.js           # py-execute runner; loads PyScript where needed
 ```
 
@@ -86,7 +87,10 @@ src/
 
 The custom theme in `src/book_theme/additional.css` includes:
 - PyScript editor styling for readability
-- Play-button and output styling for `py-execute` blocks
+- Image styling
+
+`runner.js` and `runner.css` are identical in `python_book`, `jinja_book` and `fastapi_book`.
+Copy every change to all three.
 
 ## Quizzes
 

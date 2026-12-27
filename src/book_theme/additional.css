@@ -1,16 +1,8 @@
-/* Zusatz-Theme: Bilder, Code-Runner (runner.js) und PyScript-Editoren (theme-aware via mdBook-Variablen). */
+/* Zusatz-Theme: Bilder und PyScript-Editoren (theme-aware via mdBook-Variablen). Codeblöcke: runner.css. */
 
 :root {
-    --py-accent: #2e8b40;
-    --py-info: #008cba;
-    --py-error: #8d2418;
-    --py-radius: 8px;
     --py-editor-bg: #f6f8fa;
     --py-editor-fg: #1f2328;
-}
-
-:is(html.coal, html.navy, html.ayu) {
-    --py-error: #ff938a;
 }
 
 main img {
@@ -28,76 +20,9 @@ main figure {
     text-align: center;
 }
 
-pre > .buttons button.py-play-btn {
-    color: var(--py-accent);
-
-    &:hover {
-        color: var(--sidebar-active);
-    }
-
-    &:disabled {
-        opacity: .6;
-        cursor: wait;
-    }
-}
-
-pre > .buttons button.py-stop-btn {
-    color: var(--py-error);
-}
-
-/* Fokus nur bei Tastatur-Bedienung zeigen */
-code.language-python.py-execute:focus:not(:focus-visible) {
-    outline: none;
-}
-
-.py-play-btn:focus-visible,
 .py-editor-run-button:focus-visible {
     outline: 2px solid var(--sidebar-active);
     outline-offset: 2px;
-}
-
-pre:focus-within > .buttons,
-pre:has(.py-stop-btn) > .buttons {
-    visibility: visible;
-    opacity: 1;
-}
-
-@media (pointer: coarse), (hover: none) {
-    pre > .buttons {
-        visibility: visible;
-        opacity: 1;
-    }
-
-    pre > .buttons button {
-        padding: 0.3rem 0.9rem;
-    }
-}
-
-.py-output {
-    margin-top: .5rem;
-    padding: .5rem .75rem;
-    border-left: 3px solid var(--py-info);
-    border-radius: 0 var(--py-radius) var(--py-radius) 0;
-    background: var(--quote-bg);
-    color: var(--fg);
-    font-family: var(--mono-font);
-    font-size: var(--code-font-size);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    overflow: auto;
-    max-height: 24rem;
-
-    &[hidden] {
-        display: none !important;
-    }
-
-    &.py-output-error {
-        border-left-color: var(--py-error);
-    }
-
-    .py-error {
-        color: var(--py-error);
-    }
 }
 
 py-editor {
@@ -161,12 +86,7 @@ py-editor {
 }
 
 @media print {
-    .py-play-btn,
     .py-editor-run-button {
         display: none;
-    }
-
-    .py-output {
-        max-height: none;
     }
 }
