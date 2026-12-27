@@ -20,7 +20,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Cache cargo binaries
+        id: cargo-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/mdbook
+            ~/.cargo/bin/mdbook-quiz
+          key: ${{ runner.os }}-cargo-bin-mdbook-0.5.4-quiz-0.5.0
+
       - name: Install mdBook and plugins
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
         run: |
           cargo install mdbook --version 0.5.4 --locked
           cargo install mdbook-quiz --version 0.5.0 --locked

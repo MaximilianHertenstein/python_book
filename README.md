@@ -51,9 +51,15 @@ print("Hello, Python!")
 ```
 ````
 
-The play button loads Pyodide lazily on its first click. Plain `python` blocks
-remain examples without code execution. For shared, editable Python state, use
-PyScript editors:
+The play button loads Pyodide lazily on its first click. All `py-execute` blocks
+on a page share one Python environment. It runs in a Web Worker, so an endless
+loop does not freeze the page: while a block runs, the play button becomes a stop
+button. Stopping resets all variables on the page. `input()` needs a browser with
+WebAssembly stack switching (Chrome 137, Firefox 153, Safari 27 or newer).
+
+Plain `python` blocks remain examples without code execution. For an editor with
+syntax highlighting while typing, use PyScript. It is only loaded on pages that
+contain such a script:
 
 ````markdown
 <script type="py-editor" env="klasse">
@@ -67,17 +73,13 @@ Editors can share state when they use the same `env` name.
 
 ```
 src/
-├── chapter_1.md      # Chapter 1 with example quiz and runnable snippets
-├── chapter_2.md      # Chapter 2
-├── chapter_3.md      # PyScript editor examples
 ├── SUMMARY.md        # Table of contents
-├── quizzes/
-│   └── python-basics.toml  # Example quiz file
-└── book_theme/       # Custom mdBook theme
-    ├── additional.css    # Editor and play-button styling
-    ├── head.hbs          # PyScript, Pyodide, and runner scripts
-    ├── header.hbs        # Optional page header
-    └── runner.js         # Optional py-execute runner
+├── <topic>/          # One folder per topic, with its text, exercises and images
+├── quizzes/          # Quiz files (TOML)
+└── book_theme/
+    ├── additional.css      # Editor, button and output styling
+    ├── keyboard-guard.js   # Keeps mdBook shortcuts from firing inside editors
+    └── runner.js           # py-execute runner; loads PyScript where needed
 ```
 
 ## Styling
@@ -92,5 +94,5 @@ Quizzes are stored in `src/quizzes/` as TOML files and referenced in markdown us
 
 ## GitHub Actions / CI/CD Setup
 
-A deployment workflow is configured in `.github/workflows/deploy.yml` to automatically build and deploy the book. It installs mdBook and mdbook-quiz, builds the book, and uploads the output for deployment.
+A deployment workflow is configured in `.github/workflows/deploy.yml` to automatically build and deploy the book. It installs mdBook and mdbook-quiz (cached between runs; change the cache key together with the versions), builds the book, and uploads the output for deployment.
 

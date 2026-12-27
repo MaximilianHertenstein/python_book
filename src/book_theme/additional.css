@@ -41,6 +41,10 @@ pre > .buttons button.py-play-btn {
     }
 }
 
+pre > .buttons button.py-stop-btn {
+    color: var(--py-error);
+}
+
 /* Fokus nur bei Tastatur-Bedienung zeigen */
 code.language-python.py-execute:focus:not(:focus-visible) {
     outline: none;
@@ -52,7 +56,8 @@ code.language-python.py-execute:focus:not(:focus-visible) {
     outline-offset: 2px;
 }
 
-pre:focus-within > .buttons {
+pre:focus-within > .buttons,
+pre:has(.py-stop-btn) > .buttons {
     visibility: visible;
     opacity: 1;
 }
@@ -88,6 +93,9 @@ pre:focus-within > .buttons {
 
     &.py-output-error {
         border-left-color: var(--py-error);
+    }
+
+    .py-error {
         color: var(--py-error);
     }
 }
