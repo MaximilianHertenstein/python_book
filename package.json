@@ -1,9 +1,0 @@
-{
-  "name": "python_book",
-  "version": "1.0.0",
-  "private": true,
-  "scripts": {
-    "build": "mdbook build",
-    "serve": "mdbook serve"
-  }
-}

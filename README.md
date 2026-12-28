@@ -93,13 +93,17 @@ The custom theme in `src/book_theme/additional.css` includes:
 - Image styling
 
 `runner.js` and `runner.css` are identical in `python_book`, `jinja_book` and `fastapi_book`; `code-editor.js` and `code-editor.css` also in `http_book`.
-Copy every change to all three.
+Change them in `fastapi_book` and copy them with `sh fastapi_book/scripts/copy-shared.sh`.
 
 ## Quizzes
 
 Quizzes are stored in `src/quizzes/` as TOML files and referenced in markdown using `{{#quiz filename.toml}}`. See the [mdbook-quiz documentation](https://github.com/cognitive-engineering-lab/mdbook-quiz) for quiz format and available question types.
 
+## Test
+
+`mdbook build && node tests/browser.mjs` checks the interactive blocks in Firefox (Node 22 or newer). On GitHub the test runs on every push, separately from the deployment.
+
 ## GitHub Actions / CI/CD Setup
 
-A deployment workflow is configured in `.github/workflows/deploy.yml` to automatically build and deploy the book. It installs mdBook and mdbook-quiz (cached between runs; change the cache key together with the versions), builds the book, and uploads the output for deployment.
+A deployment workflow is configured in `.github/workflows/deploy.yml` to automatically build and deploy the book. It downloads mdBook and mdbook-quiz, builds the book, and uploads the output for deployment.
 

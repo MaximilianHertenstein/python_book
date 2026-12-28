@@ -8,7 +8,7 @@
 //   ```html,jinja-execute    Template, das ohne Werte gerendert wird
 //   ```python,jinja-render   Werte, mit denen das Template darüber gerendert wird
 //   ```python,fastapi        vollständiges Programm mit einer FastAPI-App namens app; ▶ übernimmt Änderungen
-// Nur in fastapi_book, mit mini-browser.js:
+// Nur in jinja_book und fastapi_book, mit mini-browser.js:
 //   ```http,http-request     Anfrage, die an die App darüber geschickt wird
 //   <div class="http-browser" data-url="http://localhost:8000/"></div>  Mini-Browser für die App darüber
 //   ```html,http-page        HTML-Seite, die der nächste Mini-Browser am Anfang anzeigt
@@ -74,13 +74,13 @@
       pyodide.setStdout({ write });
       pyodide.setStderr({ write });
       // Eigene globals, damit Nutzer-Code diese Namen nicht überschreiben kann.
-      const globals = pyodide.toPy({ ask, respond: (status, reason, contentType, location, text) => postMessage({ response: { status, reason, contentType, location, text } }) });
+      const globals = pyodide.toPy({ ask, respond: (status, reason, headers, text) => postMessage({ response: { status, reason, headers, text } }) });
       pyodide.runPython(`
 import builtins, sys, traceback, __main__
 from importlib.util import find_spec
 from pathlib import Path
 from pyodide.code import eval_code, eval_code_async
-from pyodide.ffi import can_run_sync, run_sync
+from pyodide.ffi import can_run_sync, run_sync, to_js
 
 def _input(prompt=""):
     if not can_run_sync():
@@ -145,11 +145,11 @@ async def request(program, text):
     first, *header_lines = head.split("\\n")
     method, url = first.split()[:2]
     headers = [(name.strip(), value.strip()) for name, value in (line.split(":", 1) for line in header_lines)]
+    # shortcut: lifespan läuft nicht, erst nötig, wenn ein Kapitel Code beim Start der App ausführt.
     transport = httpx.ASGITransport(app=keep_crash)
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost:8000") as client:
         response = await client.request(method, url, headers=headers, content=body)
-    get = response.headers.get
-    respond(response.status_code, response.reason_phrase, get("content-type"), get("location"), response.text)
+    respond(response.status_code, response.reason_phrase, to_js(response.headers.multi_items()), response.text)
     if crash:
         raise crash
 
@@ -182,7 +182,7 @@ async def run(job):
       const run = await (loading ??= load());
       const quiet = { messageCallback() {} };
       await pyodide.loadPackagesFromImports(program, quiet);
-      if (kind === 'template') await pyodide.loadPackage('jinja2', quiet);
+      if (kind === 'template' || program.includes('Jinja2Templates')) await pyodide.loadPackage('jinja2', quiet);
       if (kind === 'request') await pyodide.loadPackage('httpx', quiet);
       if (['app', 'request'].includes(kind) && /\b(Form|File|UploadFile)\b/.test(program)) {
         await pyodide.loadPackage(PYTHON_MULTIPART, quiet);
@@ -226,7 +226,7 @@ async def run(job):
   };
 
   // onStart bekommt die Funktion, die diesen Lauf abbricht. response ist die Antwort der App auf eine Anfrage.
-  const execute = (job, out, onStart) => new Promise((resolve) => {
+  const execute = (job, out, onStart, isRetry = false) => new Promise((resolve) => {
     let response;
     const status = el('span', { textContent: 'Lädt Python-Umgebung …' });
     out.replaceChildren(status);
@@ -240,10 +240,13 @@ async def run(job):
       }
       resolve({ ok: !error, response });
     };
-    const abort = (error) => {
+    const dropWorker = () => {
       worker.terminate();
       worker.onmessage = worker.onerror = null;
       worker = undefined;
+    };
+    const abort = (error) => {
+      dropWorker();
       finish(error);
     };
 
@@ -260,6 +263,10 @@ async def run(job):
       } else if ('ask' in data) {
         // shortcut: blockierender prompt()-Dialog statt Inline-Terminal; bei Bedarf py-editor nutzen.
         worker.postMessage({ answer: prompt(data.ask || 'Eingabe für input:') ?? '' });
+      } else if (data.fatal && !isRetry) {
+        // Der Worker merkt sich einen Netzfehler vom Vorladen. Ein neuer Worker lädt noch einmal.
+        dropWorker();
+        resolve(execute(job, out, onStart, true));
       } else if (data.fatal) {
         console.error(data.fatal);
         abort('Python-Umgebung konnte nicht geladen werden.');

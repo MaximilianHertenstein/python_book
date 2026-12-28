@@ -15,11 +15,6 @@ main img {
     color-scheme: light;
 }
 
-main figure {
-    margin: 1rem auto;
-    text-align: center;
-}
-
 .py-editor-run-button:focus-visible {
     outline: 2px solid var(--sidebar-active);
     outline-offset: 2px;
