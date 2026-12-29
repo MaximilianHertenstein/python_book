@@ -70,7 +70,7 @@ window.codeEditor = (() => {
   };
 
   // Der Button ↺ ist nur da, solange der Code vom Buch abweicht.
-  const addResetButton = (block) => {
+  const addResetButton = (block, remember) => {
     const original = codeOf(block);
     const button = el('button', { type: 'button', hidden: true, title: 'Zurücksetzen', ariaLabel: 'Code zurücksetzen' });
     button.innerHTML = document.getElementById('fa-clock-rotate-left')?.innerHTML ?? '↺';
@@ -78,12 +78,37 @@ window.codeEditor = (() => {
       button.hidden = codeOf(block).trimEnd() === original.trimEnd();
     });
     button.addEventListener('click', () => {
+      remember();
       block.textContent = original;
-      rehighlight(block);
+      remember();
       block.dispatchEvent(new Event('input', { bubbles: true }));
       block.focus();
     });
     buttonBar(block).prepend(button);
+  };
+
+  // Einfärben und Zurücksetzen löschen den Verlauf des Browsers für Strg+Z. Darum merkt sich der Block jeden eingefärbten Stand.
+  // shortcut: Zurück geht es dann nur zum vorherigen Stand als Ganzes und nicht wieder vor. Mehr bräuchte einen richtigen Editor.
+  const keepUndo = (block) => {
+    const versions = [codeOf(block)];
+    const remember = () => {
+      if (codeOf(block) === versions.at(-1)) return;
+      rehighlight(block);
+      versions.push(codeOf(block));
+    };
+    block.addEventListener('blur', remember);
+    block.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      if (versions.length < 2 || codeOf(block) !== versions.at(-1)) return; // das kann der Browser selbst
+      e.preventDefault();
+      versions.pop();
+      block.textContent = versions.at(-1);
+      rehighlight(block);
+      getSelection().selectAllChildren(block);
+      getSelection().collapseToEnd();
+      block.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return remember;
   };
 
   const makeEditable = (block, label) => {
@@ -95,9 +120,8 @@ window.codeEditor = (() => {
     block.spellcheck = false;
     block.setAttribute('autocorrect', 'off');
     block.setAttribute('autocapitalize', 'off');
-    block.addEventListener('blur', () => rehighlight(block));
     keepIndentation(block);
-    addResetButton(block);
+    addResetButton(block, keepUndo(block));
   };
 
   // showPlay stellt den ▶-Button wieder her, wenn der Aufrufer ihn zwischendurch verändert hat.

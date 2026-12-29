@@ -1,5 +1,5 @@
 // Interaktive Codeblöcke. Diese Datei und runner.css sind in python_book, jinja_book und
-// fastapi_book identisch: Änderungen immer in alle drei Bücher kopieren. Editieren und ▶-Button: code-editor.js.
+// fastapi_book identisch: in fastapi_book ändern, dann dort scripts/copy-shared.sh ausführen. Editieren und ▶-Button: code-editor.js.
 // Alle Blöcke sind editierbar. Pyodide und Pakete laden erst, wenn jemand Code ändert oder startet oder ein Mini-Browser sichtbar wird.
 // PyScript lädt nur auf Seiten, die es nutzen.
 //   ```python,py-execute     Python-Code, alle Blöcke einer Seite teilen sich die Variablen
@@ -56,8 +56,9 @@
     const write = (bytes) => {
       if (written < MAX_OUTPUT) {
         const text = decoder.decode(bytes, { stream: true });
+        const rest = MAX_OUTPUT - written;
         written += text.length;
-        postMessage({ text: written < MAX_OUTPUT ? text : `${text.trimEnd()}\n… Ausgabe gekürzt` });
+        postMessage({ text: written < MAX_OUTPUT ? text : `${text.slice(0, rest).trimEnd()}\n… Ausgabe gekürzt` });
       }
       return bytes.length;
     };
@@ -75,7 +76,7 @@
       // Eigene globals, damit Nutzer-Code diese Namen nicht überschreiben kann.
       const globals = pyodide.toPy({ ask, respond: (status, reason, headers, text) => postMessage({ response: { status, reason, headers, text } }) });
       pyodide.runPython(`
-import builtins, sys, traceback, __main__
+import builtins, sys, traceback, types, __main__
 from importlib.util import find_spec
 from pathlib import Path
 from pyodide.code import eval_code, eval_code_async
@@ -118,9 +119,10 @@ def load_app(program):
     if "starlette" in sys.modules and "python_multipart" not in sys.modules and find_spec("python_multipart"):
         for name in [name for name in sys.modules if name.split(".")[0] in ("fastapi", "starlette")]:
             del sys.modules[name]
-    namespace = {"__name__": "main"}
-    eval_code(program, namespace)
-    return namespace.get("app")
+    # Als echtes Modul, damit Pydantic auch Klassen findet, die erst später im Programm stehen.
+    main = sys.modules["main"] = types.ModuleType("main")
+    eval_code(program, main.__dict__)
+    return main.__dict__.get("app")
 
 # Laufende Apps nach Programmcode, damit Variablen wie auf einem echten Server bis zum nächsten ▶ erhalten bleiben.
 apps = {}
