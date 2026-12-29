@@ -17,12 +17,12 @@ main:has(code:is(.jinja, .jinja-execute, .fastapi)) {
         --block-label: "HTML-Template";
     }
 
-    & pre:has(> code:is(.jinja-render, .py-execute, .fastapi)) {
+    & pre:has(> code:is(.py-execute, .fastapi)) {
         --block-color: var(--python-color);
         --block-label: "Python";
     }
 
-    & pre.code-changed:has(> code.fastapi) {
+    & pre.code-changed:has(> code:is(.py-execute, .fastapi)) {
         --block-label: "Python: geändert, mit ▶ übernehmen";
     }
 }

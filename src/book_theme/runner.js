@@ -5,8 +5,7 @@
 //   ```python,py-execute     Python-Code, alle Blöcke einer Seite teilen sich die Variablen
 //   ```html,jinja            Template ohne Button
 //   ```html,jinja,name.html  wie oben, liegt für Python und include als templates/name.html bereit
-//   ```html,jinja-execute    Template, das ohne Werte gerendert wird
-//   ```python,jinja-render   Werte, mit denen das Template darüber gerendert wird
+//   ```html,jinja-execute    Template mit ▶, gerendert mit den Variablen der ausgeführten py-execute-Blöcke
 //   ```python,fastapi        vollständiges Programm mit einer FastAPI-App namens app; ▶ übernimmt Änderungen
 // Nur in jinja_book und fastapi_book, mit mini-browser.js:
 //   ```http,http-request     Anfrage, die an die App darüber geschickt wird
@@ -97,13 +96,18 @@ async def run_python(code):
     if value is not None:
         print(repr(value))
 
-def render(template, code):
-    from jinja2 import Environment, FileSystemLoader
-    values = {}
-    eval_code(code, values)
-    environment = Environment(loader=FileSystemLoader("templates"), autoescape=True)
+def render(template):
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined, Undefined
+
+    # Fehlende Variablen melden, sonst bliebe die Stelle leer, wenn der Python-Block noch nicht ausgeführt wurde.
+    # Mit hint ruft Jinja die Klasse z. B. für ein falsches if ohne else auf. Das bleibt wie üblich leer.
+    class MissingVariable(StrictUndefined):
+        def __new__(cls, hint=None, *args, **kwargs):
+            return Undefined(hint) if hint else super().__new__(cls)
+
+    environment = Environment(loader=FileSystemLoader("templates"), autoescape=True, undefined=MissingVariable)
     try:
-        print(environment.from_string(template).render(values).strip("\\n"))
+        print(environment.from_string(template).render(__main__.__dict__).strip("\\n"))
     except Exception as e:
         lines = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == "<template>"]
         line = getattr(e, "lineno", None) or (lines[-1] if lines else "?")
@@ -160,7 +164,7 @@ async def run(job):
         Path("templates", name).write_text(source)
     try:
         if job.kind == "template":
-            return render(job.template, job.code)
+            return render(job.template)
         if job.kind == "app":
             app = load_app(job.code)
             if app is None:
@@ -294,13 +298,15 @@ async def run(job):
   };
 
   // getJob liefert beim Start den Auftrag für run(job) aus den aktuellen Inhalten der Blöcke.
-  function addRunner(block, index, getJob, onSuccess) {
-    const { button: btn, showPlay } = addPlayButton(block, 'Ausführen', `Code ${index + 1} ausführen`, run);
+  function addRunner(block, getJob, onSuccess) {
+    const label = block.getAttribute('aria-label');
+    const verb = block.matches('.jinja-execute') ? 'Rendern' : 'Ausführen';
+    const { button: btn, showPlay } = addPlayButton(block, verb, `${label} ${verb.toLowerCase()}`, run);
     const showStop = (stop) => {
       btn.classList.add('py-stop-btn');
       btn.textContent = '■';
       btn.title = 'Stoppen';
-      btn.setAttribute('aria-label', `Code ${index + 1} stoppen`);
+      btn.setAttribute('aria-label', `${label} stoppen`);
       btn.onclick = stop;
       btn.disabled = false;
     };
@@ -331,8 +337,9 @@ async def run(job):
   };
 
   // Anfragen gehen an den zuletzt mit ▶ übernommenen Stand, am Anfang an den Code aus dem Buch.
+  // Auch Templates sehen geänderte Python-Werte erst nach ▶.
   const appliedPrograms = new WeakMap();
-  function addApp(block, index) {
+  function addProgram(block, kind) {
     const markChanges = () => {
       block.parentElement.classList.toggle('code-changed', codeOf(block) !== appliedPrograms.get(block));
     };
@@ -342,7 +349,7 @@ async def run(job):
     };
     apply({ code: codeOf(block) });
     block.addEventListener('input', markChanges);
-    addRunner(block, index, () => ({ kind: 'app', code: codeOf(block) }), apply);
+    addRunner(block, () => ({ kind, code: codeOf(block) }), apply);
   }
 
   // Fehlermeldungen und print-Ausgaben der App stehen unter dem Browser, so wie sonst im Terminal.
@@ -360,7 +367,7 @@ async def run(job):
 
   const start = () => {
     let above, page;
-    const blocks = document.querySelectorAll('code:is(.py-execute, .jinja, .jinja-execute, .jinja-render, .fastapi, .http-page, .http-request), .http-browser');
+    const blocks = document.querySelectorAll('code:is(.py-execute, .jinja, .jinja-execute, .fastapi, .http-page, .http-request), .http-browser');
     blocks.forEach((block, index) => {
       const source = above;
       if (block.matches('.http-page')) {
@@ -386,15 +393,13 @@ async def run(job):
         return;
       }
       makeEditable(block, `Code ${index + 1}`);
-      if (block.matches('.jinja, .fastapi')) {
+      if (block.matches('.fastapi')) {
         above = block;
-        if (block.matches('.fastapi')) addApp(block, index);
+        addProgram(block, 'app');
       } else if (block.matches('.jinja-execute')) {
-        addRunner(block, index, () => ({ kind: 'template', code: '', template: codeOf(block) }));
-      } else if (block.matches('.jinja-render')) {
-        addRunner(block, index, () => ({ kind: 'template', code: codeOf(block), template: codeOf(source) }));
-      } else {
-        addRunner(block, index, () => ({ kind: 'python', code: codeOf(block) }));
+        addRunner(block, () => ({ kind: 'template', code: '', template: codeOf(block) }));
+      } else if (block.matches('.py-execute')) {
+        addProgram(block, 'python');
       }
     });
   };
