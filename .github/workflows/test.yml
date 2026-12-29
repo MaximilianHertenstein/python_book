@@ -25,7 +25,7 @@ jobs:
           node-version: 24
 
       - name: Build Book
-        run: mdbook build
+        run: if [ -f package.json ]; then npm ci && npm run build; else mdbook build; fi
 
       - name: Test
         run: node tests/browser.mjs

@@ -1,6 +1,6 @@
 // Editierbare Codeblöcke mit ▶-Button. Diese Datei und code-editor.css sind in python_book, jinja_book,
-// fastapi_book und http_book identisch: Änderungen immer in alle vier Bücher kopieren.
-// Muss in book.toml vor runner.js bzw. http.js stehen.
+// fastapi_book, http_book, java_book und cpp_book identisch: hier ändern, dann scripts/copy-shared.sh in fastapi_book ausführen.
+// Muss in book.toml vor runner.js, http.js, java-runner.js bzw. cpp-runner.js stehen.
 window.codeEditor = (() => {
   const el = (tag, props, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -38,17 +38,19 @@ window.codeEditor = (() => {
     return before.textContent.split('\n').at(-1);
   };
 
-  // Enter übernimmt die Einrückung der Zeile, in Python nach einem Doppelpunkt eine Stufe mehr.
-  // Backspace löscht in Python eine ganze Stufe. Tab bleibt frei, um den Block per Tastatur zu verlassen.
+  // Enter übernimmt die Einrückung der Zeile, nach einem Doppelpunkt (Python) oder { (Java, C++) eine Stufe mehr.
+  // Backspace löscht dort eine ganze Stufe. Tab bleibt frei, um den Block per Tastatur zu verlassen.
   const keepIndentation = (block) => {
-    const isPython = block.classList.contains('language-python');
+    // Zeilenenden, nach denen eine neue Stufe beginnt
+    const opener = block.classList.contains('language-python') ? /:\s*(#.*)?$/
+      : block.matches('.language-java, .language-cpp') ? /\{\s*(\/\/.*)?$/ : undefined;
     let indentation = '';
     block.addEventListener('beforeinput', (e) => {
       indentation = '';
       if (!['insertLineBreak', 'insertParagraph'].includes(e.inputType)) return;
       const line = lineBeforeCaret(block);
       indentation = line.match(/^[ \t]*/)[0];
-      if (isPython && /:\s*(#.*)?$/.test(line)) indentation += '    ';
+      if (opener?.test(line)) indentation += '    ';
     });
     // execCommand, damit Strg+Z weiter funktioniert.
     block.addEventListener('input', () => {
@@ -58,7 +60,7 @@ window.codeEditor = (() => {
     });
     block.addEventListener('keydown', (e) => {
       const selection = getSelection();
-      if (!isPython || e.key !== 'Backspace' || e.ctrlKey || e.metaKey || e.altKey || !selection.isCollapsed) return;
+      if (!opener || e.key !== 'Backspace' || e.ctrlKey || e.metaKey || e.altKey || !selection.isCollapsed) return;
       const line = lineBeforeCaret(block);
       if (!/^ {2,}$/.test(line)) return;
       e.preventDefault();

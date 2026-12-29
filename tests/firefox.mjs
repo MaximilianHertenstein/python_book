@@ -1,6 +1,6 @@
-// Steuert Firefox für tests/browser.mjs. Diese Datei und .github/workflows/test.yml sind in python_book, jinja_book,
-// fastapi_book und http_book identisch: in fastapi_book ändern, dann scripts/copy-shared.sh ausführen.
-// Braucht Node ab Version 22, Firefox und Internet (Pyodide kommt vom CDN).
+// Steuert Firefox für tests/browser.mjs. Diese Datei und .github/workflows/test.yml sind in allen Büchern identisch:
+// in fastapi_book ändern, dann scripts/copy-shared.sh ausführen.
+// Braucht Node ab Version 22, Firefox und Internet (Pyodide und CheerpJ kommen vom CDN).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -14,11 +14,20 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const PORT = 8123;
 const DEBUG_PORT = 9223;
 
-const server = createServer(async ({ url }, response) => {
+const server = createServer(async ({ url, headers }, response) => {
   try {
     const file = join(BOOK, decodeURIComponent(new URL(url, 'http://x').pathname));
     const data = await readFile(file);
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(data);
+    const type = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' };
+    // CheerpJ lädt jar-Dateien in Teilen, wie bei GitHub Pages.
+    const range = headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+    if (range) {
+      const from = Number(range[1]);
+      const part = data.subarray(from, range[2] ? Number(range[2]) + 1 : undefined);
+      response.writeHead(206, { ...type, 'content-length': part.length, 'content-range': `bytes ${from}-${from + part.length - 1}/${data.length}` }).end(part);
+    } else {
+      response.writeHead(200, { ...type, 'content-length': data.length, 'accept-ranges': 'bytes' }).end(data);
+    }
   } catch {
     response.writeHead(404).end();
   }
@@ -73,6 +82,10 @@ const start = async () => {
     context,
     actions: [{ type: 'key', id: 'keyboard', actions: keys.flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) }],
   });
+  const click = (x, y) => send('input.performActions', {
+    context,
+    actions: [{ type: 'pointer', id: 'mouse', actions: [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }],
+  });
   const until = async (expected, fn, ...args) => {
     let actual;
     for (let i = 0; i < 300; i++) {
@@ -104,7 +117,7 @@ const start = async () => {
   const tab = () => document.querySelector('.http-tab').textContent;
   const terminal = () => document.querySelector('.http-browser > .py-output').textContent;
 
-  return { open, press, inPage, until, setCode, getCode, clickButton, visit, messages, tab, terminal };
+  return { open, press, click, inPage, until, setCode, getCode, clickButton, visit, messages, tab, terminal };
 };
 
 export const testBook = async (run) => {
