@@ -52,6 +52,7 @@
 - [Aufgaben zu Listen](./listen/listen_aufgaben.md)
 - [Listen verändern](./listen_ändern/listen_ändern.md)
 - [Aufgaben zu Listen verändern](./listen_ändern/listen_aendern_aufgaben.md)
+- [Weitere Listenfunktionen](./weitere_listenfunktionen/weitere_listenfunktionen.md)
 - [Floats](./floats/floats.md)
 - [Aufgaben zu Floats](./floats/floats_aufgaben.md)
 - [Ganzzahlige Division](./ganzzahlige_division/ganzzahlige_division.md)

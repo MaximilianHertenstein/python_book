@@ -29,6 +29,10 @@ await testBook(async ({ open, inPage, until, setCode, clickButton }) => {
   await runCode('x');
   await until(/NameError/, output);
 
+  await open('weitere_listenfunktionen/weitere_listenfunktionen.html');
+  await inPage(() => document.querySelectorAll('.buttons [title^="Ausführen"]').forEach((button) => button.click()));
+  await until(/^\['Alex', 'Nino'\]\n\|\[5, 3\]\n\|File "<exec>", line 2[^]*ValueError[^|]*\|\[\]\n$/, () => [...document.querySelectorAll('.py-output')].map((e) => e.textContent).join('|'));
+
   await open('ausgabe_mit_print/ausgabe_mit_print.html');
   await until(/true/, () => Boolean(document.querySelector('.py-editor-run-button')));
 
